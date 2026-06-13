@@ -8,3 +8,4 @@ outputs:
   failed_events: {enabled: true, file: /state/failed-events.jsonl, max: 10000}
 metrics: {addr: ":2112"}
 web: {addr: ":8088"}
+flinksrv: {enabled: true, addr: ":9090", rabbitmq_ingest: true}

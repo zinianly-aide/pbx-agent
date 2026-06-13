@@ -1,0 +1,87 @@
+{
+  "index_patterns": ["pbx-cdr-*"],
+  "priority": 100,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s"
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "call_type": {
+          "type": "keyword"
+        },
+        "seq": {
+          "type": "keyword"
+        },
+        "caller": {
+          "type": "keyword"
+        },
+        "caller_status": {
+          "type": "keyword"
+        },
+        "callee": {
+          "type": "keyword"
+        },
+        "duration": {
+          "type": "keyword"
+        },
+        "duration_sec": {
+          "type": "float"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "connected_int": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "failed_int": {
+          "type": "integer"
+        },
+        "start_date": {
+          "type": "date",
+          "format": "yyyy-MM-dd"
+        },
+        "start_time": {
+          "type": "text"
+        },
+        "end_date": {
+          "type": "date",
+          "format": "yyyy-MM-dd"
+        },
+        "end_time": {
+          "type": "text"
+        },
+        "account_code": {
+          "type": "keyword"
+        },
+        "reserved": {
+          "type": "keyword",
+          "index": false
+        },
+        "result_code": {
+          "type": "keyword"
+        },
+        "event_time": {
+          "type": "date"
+        },
+        "event_id": {
+          "type": "keyword"
+        },
+        "raw": {
+          "type": "text",
+          "index": false
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "PBX CDR index template for pbx-agent v0.2.0",
+    "managed_by": "pbx-agent"
+  }
+}

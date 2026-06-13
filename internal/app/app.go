@@ -6,6 +6,7 @@ import (
 	"github.com/zinianly-aide/pbx-agent/internal/checkpoint"
 	"github.com/zinianly-aide/pbx-agent/internal/config"
 	"github.com/zinianly-aide/pbx-agent/internal/failedevents"
+	"github.com/zinianly-aide/pbx-agent/internal/flinksrv"
 	"github.com/zinianly-aide/pbx-agent/internal/logbuf"
 	"github.com/zinianly-aide/pbx-agent/internal/metrics"
 	"github.com/zinianly-aide/pbx-agent/internal/parser"
@@ -51,6 +52,18 @@ func (a *App) Run(ctx context.Context) error {
 	go func() { _ = a.Metrics.Serve(a.Config.Metrics.Addr) }()
 	ws := &web.Server{Checkpoint: a.Checkpoint, Logs: a.Logs, Status: a, FailedEvents: a.FailedEvents, Retryer: a}
 	go func() { _ = ws.Run(a.Config.Web.Addr) }()
+
+	// Start flinksrv if enabled
+	if a.Config.FlinkSrv.Enabled {
+		agg := flinksrv.NewAggregator()
+		fsrv := flinksrv.NewServer(a.Config.FlinkSrv.Addr, agg)
+		go func() { _ = fsrv.Run(ctx) }()
+		if a.Config.FlinkSrv.RabbitMQ && a.Config.Outputs.RabbitMQ.Enabled {
+			flinksrv.StartRabbitMQConsumer(ctx, a.Config.Outputs.RabbitMQ.URL, a.Config.Outputs.RabbitMQ.Exchange, a.Config.Outputs.RabbitMQ.RoutingKey, agg)
+		}
+		a.log("flinksrv started on " + a.Config.FlinkSrv.Addr)
+	}
+
 	t := &tail.Tailer{Pattern: a.Config.Input.Path, Store: a.Checkpoint, PollInterval: a.Config.Input.PollInterval}
 	return t.Run(ctx, a.handle)
 }
@@ -100,5 +113,12 @@ func (a *App) Status() map[string]any {
 			failedCount = n
 		}
 	}
-	return map[string]any{"rate": "see metrics", "success": "see metrics", "rabbitmq": a.Config.Outputs.RabbitMQ.Enabled, "elasticsearch": a.Config.Outputs.Elasticsearch.Enabled, "failed_events": failedCount}
+	return map[string]any{
+		"rate":          "see metrics",
+		"success":       "see metrics",
+		"rabbitmq":      a.Config.Outputs.RabbitMQ.Enabled,
+		"elasticsearch": a.Config.Outputs.Elasticsearch.Enabled,
+		"failed_events": failedCount,
+		"flinksrv":      a.Config.FlinkSrv.Enabled,
+	}
 }

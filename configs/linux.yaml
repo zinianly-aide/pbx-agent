@@ -29,3 +29,8 @@ metrics:
   addr: :2112
 web:
   addr: :8088
+
+flinksrv:
+  enabled: false
+  addr: ":9090"
+  rabbitmq_ingest: false

@@ -302,3 +302,58 @@ func TestFailedEventsEnqueueOnPublishError(t *testing.T) {
 	// With no sinks, publish won't fail. Skip this — tested in sink tests.
 	_ = a
 }
+
+func TestRunWithFlinkSrvEnabled(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "test.log"), []byte("OG*1*1001*OK*1002*30*2026-06-13*08:00:01*2026-06-13*08:00:31*acct**0"), 0644)
+
+	cfg := config.Default()
+	cfg.Input.Path = filepath.Join(dir, "*.log")
+	cfg.Input.PollInterval = 50 * time.Millisecond
+	cfg.Outputs.RabbitMQ.Enabled = false
+	cfg.Outputs.Elasticsearch.Enabled = false
+	cfg.Outputs.Flink.Enabled = false
+	cfg.Outputs.FailedEvents.Enabled = false
+	cfg.Metrics.Addr = ":0"
+	cfg.Web.Addr = ":0"
+	cfg.Checkpoint.File = filepath.Join(dir, "ckpt.json")
+	cfg.FlinkSrv.Enabled = true
+	cfg.FlinkSrv.Addr = ":0"
+
+	a := New(cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- a.Run(ctx)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil && err != context.Canceled {
+			t.Fatalf("expected Canceled or nil, got %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+}
+
+func TestStatusWithFlinkSrv(t *testing.T) {
+	cfg := config.Default()
+	cfg.FlinkSrv.Enabled = true
+	a := New(cfg)
+	st := a.Status()
+	if st["flinksrv"] != true {
+		t.Fatal("expected flinksrv status true")
+	}
+}
+
+func TestStatusWithoutFlinkSrv(t *testing.T) {
+	cfg := config.Default()
+	cfg.FlinkSrv.Enabled = false
+	a := New(cfg)
+	st := a.Status()
+	if st["flinksrv"] != false {
+		t.Fatal("expected flinksrv status false")
+	}
+}

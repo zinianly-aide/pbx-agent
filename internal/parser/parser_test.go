@@ -24,6 +24,9 @@ func TestParseRecord(t *testing.T) {
 	if r.Duration != "30" {
 		t.Fatalf("bad duration %q", r.Duration)
 	}
+	if r.DurationSec != 30 {
+		t.Fatalf("bad duration_sec %v", r.DurationSec)
+	}
 	if r.AccountCode != "acct" {
 		t.Fatalf("bad account code %q", r.AccountCode)
 	}
@@ -225,5 +228,20 @@ func TestParseStress(t *testing.T) {
 	}
 	if len(recs) != 100 {
 		t.Fatalf("expected 100 records, got %d", len(recs))
+	}
+}
+
+func TestDurationSecondsFormats(t *testing.T) {
+	if DurationSeconds("00:00:14") != 14 {
+		t.Fatal("expected 14 seconds")
+	}
+	if DurationSeconds("01:02:03") != 3723 {
+		t.Fatal("expected 3723 seconds")
+	}
+	if DurationSeconds("12.5") != 12.5 {
+		t.Fatal("expected decimal seconds")
+	}
+	if DurationSeconds("bad") != 0 {
+		t.Fatal("bad duration should be 0")
 	}
 }

@@ -34,6 +34,12 @@ func TestDefault(t *testing.T) {
 	if c.Outputs.FailedEvents.Max != 10000 {
 		t.Fatalf("failed_events max = %d", c.Outputs.FailedEvents.Max)
 	}
+	if c.FlinkSrv.Enabled != false {
+		t.Fatal("flinksrv should be disabled by default")
+	}
+	if c.FlinkSrv.Addr != ":9090" {
+		t.Fatalf("flinksrv addr = %q", c.FlinkSrv.Addr)
+	}
 }
 
 func TestDefaultOSPaths(t *testing.T) {
@@ -105,6 +111,10 @@ outputs:
     enabled: false
     file: /tmp/failed.jsonl
     max: 5000
+flinksrv:
+  enabled: true
+  addr: :9099
+  rabbitmq_ingest: true
 metrics:
   addr: ":9090"
 web:
@@ -170,6 +180,15 @@ web:
 	}
 	if c.Outputs.FailedEvents.Max != 5000 {
 		t.Fatalf("failed_events max: got %d", c.Outputs.FailedEvents.Max)
+	}
+	if c.FlinkSrv.Enabled != true {
+		t.Fatal("flinksrv should be enabled")
+	}
+	if c.FlinkSrv.Addr != ":9099" {
+		t.Fatalf("flinksrv addr = %q", c.FlinkSrv.Addr)
+	}
+	if c.FlinkSrv.RabbitMQ != true {
+		t.Fatal("flinksrv rabbitmq_ingest should be true")
 	}
 	if c.Metrics.Addr != ":9090" {
 		t.Fatalf("metrics addr: got %q", c.Metrics.Addr)

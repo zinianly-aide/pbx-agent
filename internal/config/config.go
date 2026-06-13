@@ -14,6 +14,7 @@ type Config struct {
 	Outputs    OutputsConfig    `yaml:"outputs"`
 	Metrics    MetricsConfig    `yaml:"metrics"`
 	Web        WebConfig        `yaml:"web"`
+	FlinkSrv   FlinkSrvConfig   `yaml:"flinksrv"`
 }
 type AgentConfig struct {
 	Name string `yaml:"name"`
@@ -56,6 +57,11 @@ type FailedEventsConfig struct {
 	File    string `yaml:"file"`
 	Max     int    `yaml:"max"`
 }
+type FlinkSrvConfig struct {
+	Enabled  bool   `yaml:"enabled"`
+	Addr     string `yaml:"addr"`
+	RabbitMQ bool   `yaml:"rabbitmq_ingest"`
+}
 type MetricsConfig struct {
 	Addr string `yaml:"addr"`
 }
@@ -82,8 +88,9 @@ func Default() Config {
 			Flink:         FlinkConfig{Enabled: false, URL: "http://localhost:8080/ingest/pbx", Retry: 3},
 			FailedEvents:  FailedEventsConfig{Enabled: true, File: failedFile, Max: 10000},
 		},
-		Metrics: MetricsConfig{Addr: ":2112"},
-		Web:     WebConfig{Addr: ":8088"},
+		FlinkSrv: FlinkSrvConfig{Enabled: false, Addr: ":9090", RabbitMQ: false},
+		Metrics:  MetricsConfig{Addr: ":2112"},
+		Web:      WebConfig{Addr: ":8088"},
 	}
 }
 func Load(path string) (Config, error) {

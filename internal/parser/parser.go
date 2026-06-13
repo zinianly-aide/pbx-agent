@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,11 @@ type PBXRecord struct {
 	CallerStatus string    `json:"caller_status"`
 	Callee       string    `json:"callee"`
 	Duration     string    `json:"duration"`
+	DurationSec  float64   `json:"duration_sec"`
+	Connected    bool      `json:"connected"`
+	ConnectedInt int       `json:"connected_int"`
+	Failed       bool      `json:"failed"`
+	FailedInt    int       `json:"failed_int"`
 	StartDate    string    `json:"start_date"`
 	StartTime    string    `json:"start_time"`
 	EndDate      string    `json:"end_date"`
@@ -69,6 +75,15 @@ func ParseRecord(raw string, loc *time.Location) (PBXRecord, error) {
 		return PBXRecord{}, err
 	}
 	r.EventTime = et
+	r.DurationSec = DurationSeconds(r.Duration)
+	r.Connected = IsConnected(r.CallerStatus, r.ResultCode)
+	r.Failed = IsFailed(r.CallerStatus, r.ResultCode)
+	if r.Connected {
+		r.ConnectedInt = 1
+	}
+	if r.Failed {
+		r.FailedInt = 1
+	}
 	r.EventID = EventID(r.Seq, r.Caller, r.Callee, r.StartTime)
 	return r, nil
 }
@@ -88,6 +103,38 @@ func parseTime(d, t string, loc *time.Location) (time.Time, error) {
 		}
 	}
 	return time.Time{}, fmt.Errorf("pbx parse time %q: %w", v, last)
+}
+
+func DurationSeconds(dur string) float64 {
+	dur = strings.TrimSpace(dur)
+	if dur == "" {
+		return 0
+	}
+	parts := strings.Split(dur, ":")
+	if len(parts) == 3 {
+		h, errH := strconv.ParseFloat(parts[0], 64)
+		m, errM := strconv.ParseFloat(parts[1], 64)
+		s, errS := strconv.ParseFloat(parts[2], 64)
+		if errH == nil && errM == nil && errS == nil {
+			return h*3600 + m*60 + s
+		}
+	}
+	if sec, err := strconv.ParseFloat(dur, 64); err == nil {
+		return sec
+	}
+	return 0
+}
+
+func IsConnected(status, resultCode string) bool {
+	status = strings.ToUpper(strings.TrimSpace(status))
+	resultCode = strings.TrimSpace(resultCode)
+	return status == "OK" || status == "ANSWER" || status == "00" || resultCode == "0" || resultCode == "2"
+}
+
+func IsFailed(status, resultCode string) bool {
+	status = strings.ToUpper(strings.TrimSpace(status))
+	resultCode = strings.TrimSpace(resultCode)
+	return status == "FAILED" || status == "BUSY" || status == "NOANSWER" || (resultCode != "" && resultCode != "0" && resultCode != "2")
 }
 
 func EventID(seq, caller, callee, startTime string) string {

@@ -29,6 +29,7 @@ Deployment guides:
 Metrics: `http://localhost:2112/metrics`
 Web UI: `http://localhost:8088/`
 Failed event replay: `http://localhost:8088/failed`
+Flink-style realtime analytics API (when `flinksrv.enabled=true`): `http://localhost:9090/api/v1/stats`
 
 ## Defaults
 
