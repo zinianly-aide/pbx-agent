@@ -1,0 +1,76 @@
+package config
+
+import (
+	"gopkg.in/yaml.v3"
+	"os"
+	"time"
+)
+
+type Config struct {
+	Agent      AgentConfig      `yaml:"agent"`
+	Input      InputConfig      `yaml:"input"`
+	Checkpoint CheckpointConfig `yaml:"checkpoint"`
+	Outputs    OutputsConfig    `yaml:"outputs"`
+	Metrics    MetricsConfig    `yaml:"metrics"`
+	Web        WebConfig        `yaml:"web"`
+}
+type AgentConfig struct {
+	Name string `yaml:"name"`
+}
+type InputConfig struct {
+	Path         string        `yaml:"path"`
+	PollInterval time.Duration `yaml:"poll_interval"`
+}
+type CheckpointConfig struct {
+	File string `yaml:"file"`
+}
+type OutputsConfig struct {
+	RabbitMQ      RabbitMQConfig `yaml:"rabbitmq"`
+	Elasticsearch ESConfig       `yaml:"elasticsearch"`
+	Flink         FlinkConfig    `yaml:"flink"`
+}
+type RabbitMQConfig struct {
+	Enabled    bool   `yaml:"enabled"`
+	URL        string `yaml:"url"`
+	Exchange   string `yaml:"exchange"`
+	RoutingKey string `yaml:"routing_key"`
+	Confirm    bool   `yaml:"confirm"`
+	Retry      int    `yaml:"retry"`
+}
+type ESConfig struct {
+	Enabled   bool     `yaml:"enabled"`
+	Addresses []string `yaml:"addresses"`
+	Username  string   `yaml:"username"`
+	Password  string   `yaml:"password"`
+	Retry     int      `yaml:"retry"`
+}
+type FlinkConfig struct {
+	Enabled bool   `yaml:"enabled"`
+	URL     string `yaml:"url"`
+	Retry   int    `yaml:"retry"`
+}
+type MetricsConfig struct {
+	Addr string `yaml:"addr"`
+}
+type WebConfig struct {
+	Addr string `yaml:"addr"`
+}
+
+func Default() Config {
+	return Config{Agent: AgentConfig{Name: "pbx-agent"}, Input: InputConfig{Path: "C:/pbx/logs/*.log", PollInterval: 2 * time.Second}, Checkpoint: CheckpointConfig{File: "C:/pbx-agent/state/checkpoint.json"}, Outputs: OutputsConfig{RabbitMQ: RabbitMQConfig{Enabled: true, URL: "amqp://guest:guest@localhost:5672/", Exchange: "pbx.cdr", RoutingKey: "pbx.cdr", Confirm: true, Retry: 3}, Elasticsearch: ESConfig{Enabled: true, Addresses: []string{"http://localhost:9200"}, Retry: 3}, Flink: FlinkConfig{Enabled: false, URL: "http://localhost:8080/ingest/pbx", Retry: 3}}, Metrics: MetricsConfig{Addr: ":2112"}, Web: WebConfig{Addr: ":8088"}}
+}
+func Load(path string) (Config, error) {
+	c := Default()
+	if path == "" {
+		return c, nil
+	}
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	err = yaml.Unmarshal(b, &c)
+	return c, err
+}

@@ -1,0 +1,24 @@
+services:
+  pbx-agent:
+    build: .
+    volumes:
+      - ./sample-logs:/logs
+      - ./state:/state
+      - ./configs/docker.yaml:/configs/config.yaml:ro
+    ports: ["2112:2112", "8088:8088"]
+    depends_on: [rabbitmq, elasticsearch]
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports: ["5672:5672", "15672:15672"]
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports: ["9200:9200"]
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    environment: ["ELASTICSEARCH_HOSTS=http://elasticsearch:9200"]
+    ports: ["5601:5601"]
+    depends_on: [elasticsearch]

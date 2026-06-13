@@ -1,0 +1,16 @@
+# Build/test artifacts
+/pbx-agent
+/coverage.out
+/dist/
+
+# Local runtime state
+/state/
+/sample-logs/*.log
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+
+# Windows-path test artifacts created on Unix
+**/C:/

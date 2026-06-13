@@ -1,0 +1,48 @@
+# PBX Log Agent
+
+Windows Server-compatible Go 1.24+ agent for PBX CDR logs. It tails PBX log files with Fluent Bit Tail + Parser style behavior, parses `OG`/`IC` `~~~`-delimited records with `*` fields, persists checkpoint offsets, emits JSON, publishes to RabbitMQ, Elasticsearch Bulk API, and optional Flink HTTP, and exposes Prometheus metrics plus a small Gin/HTMX/Bootstrap web UI.
+
+## Quick start
+
+```bash
+go test ./...
+go build ./cmd/pbx-agent
+./pbx-agent -config configs/config.yaml
+```
+
+Windows service commands:
+
+```powershell
+pbx-agent.exe -config C:\pbx-agent\config.yaml install
+pbx-agent.exe start
+pbx-agent.exe stop
+pbx-agent.exe uninstall
+```
+
+Metrics: `http://localhost:2112/metrics`
+Web UI: `http://localhost:8088/`
+
+## Defaults
+
+- agent.name: `pbx-agent`
+- input.path: `C:/pbx/logs/*.log`
+- checkpoint.file: `C:/pbx-agent/state/checkpoint.json`
+- outputs.rabbitmq.enabled: `true`
+- outputs.elasticsearch.enabled: `true`
+- outputs.flink.enabled: `false`
+
+## Build artifacts
+
+```bash
+make cross
+```
+
+Creates Windows and Linux amd64 binaries in `dist/`.
+
+## Docker lab
+
+```bash
+docker compose up --build
+```
+
+Starts RabbitMQ, Elasticsearch, Kibana, and the agent.

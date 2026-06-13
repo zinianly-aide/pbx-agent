@@ -1,0 +1,9 @@
+agent: {name: pbx-agent}
+input: {path: /logs/*.log, poll_interval: 2s}
+checkpoint: {file: /state/checkpoint.json}
+outputs:
+  rabbitmq: {enabled: true, url: amqp://guest:guest@rabbitmq:5672/, exchange: pbx.cdr, routing_key: pbx.cdr, confirm: true, retry: 3}
+  elasticsearch: {enabled: true, addresses: ["http://elasticsearch:9200"], retry: 3}
+  flink: {enabled: false, url: http://flink:8080/ingest/pbx, retry: 3}
+metrics: {addr: ":2112"}
+web: {addr: ":8088"}
