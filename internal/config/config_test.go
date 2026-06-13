@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -26,6 +27,31 @@ func TestDefault(t *testing.T) {
 	}
 	if c.Web.Addr != ":8088" {
 		t.Fatalf("bad web addr %q", c.Web.Addr)
+	}
+	if !c.Outputs.FailedEvents.Enabled {
+		t.Fatal("failed_events should be enabled by default")
+	}
+	if c.Outputs.FailedEvents.Max != 10000 {
+		t.Fatalf("failed_events max = %d", c.Outputs.FailedEvents.Max)
+	}
+}
+
+func TestDefaultOSPaths(t *testing.T) {
+	c := Default()
+	if runtime.GOOS == "windows" {
+		if c.Input.Path != "C:/pbx/logs/*.log" {
+			t.Fatalf("on windows, path = %q", c.Input.Path)
+		}
+	} else {
+		if c.Input.Path != "/var/log/pbx/*.log" {
+			t.Fatalf("on linux, path = %q", c.Input.Path)
+		}
+		if c.Checkpoint.File != "/var/lib/pbx-agent/state/checkpoint.json" {
+			t.Fatalf("on linux, checkpoint = %q", c.Checkpoint.File)
+		}
+		if c.Outputs.FailedEvents.File != "/var/lib/pbx-agent/state/failed-events.jsonl" {
+			t.Fatalf("on linux, failed_events = %q", c.Outputs.FailedEvents.File)
+		}
 	}
 }
 
@@ -75,6 +101,10 @@ outputs:
     enabled: true
     url: http://flink:8080/ingest
     retry: 1
+  failed_events:
+    enabled: false
+    file: /tmp/failed.jsonl
+    max: 5000
 metrics:
   addr: ":9090"
 web:
@@ -131,6 +161,15 @@ web:
 	}
 	if c.Outputs.Flink.Retry != 1 {
 		t.Fatalf("flink retry: got %d", c.Outputs.Flink.Retry)
+	}
+	if c.Outputs.FailedEvents.Enabled != false {
+		t.Fatalf("failed_events enabled should be false")
+	}
+	if c.Outputs.FailedEvents.File != "/tmp/failed.jsonl" {
+		t.Fatalf("failed_events file: got %q", c.Outputs.FailedEvents.File)
+	}
+	if c.Outputs.FailedEvents.Max != 5000 {
+		t.Fatalf("failed_events max: got %d", c.Outputs.FailedEvents.Max)
 	}
 	if c.Metrics.Addr != ":9090" {
 		t.Fatalf("metrics addr: got %q", c.Metrics.Addr)

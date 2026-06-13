@@ -5,5 +5,6 @@ outputs:
   rabbitmq: {enabled: true, url: amqp://guest:guest@rabbitmq:5672/, exchange: pbx.cdr, routing_key: pbx.cdr, confirm: true, retry: 3}
   elasticsearch: {enabled: true, addresses: ["http://elasticsearch:9200"], retry: 3}
   flink: {enabled: false, url: http://flink:8080/ingest/pbx, retry: 3}
+  failed_events: {enabled: true, file: /state/failed-events.jsonl, max: 10000}
 metrics: {addr: ":2112"}
 web: {addr: ":8088"}

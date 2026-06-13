@@ -45,41 +45,74 @@ func (m *Multi) Close() error {
 }
 
 type RabbitMQ struct {
-	ch                *amqp.Channel
-	conn              *amqp.Connection
-	exchange, routing string
-	retry             int
-	confirms          bool
+	ch                     *amqp.Channel
+	conn                   *amqp.Connection
+	url, exchange, routing string
+	retry                  int
+	confirms               bool
 }
 
+// NewRabbitMQ creates a RabbitMQ sink. If dial fails, returns error.
 func NewRabbitMQ(url, exchange, routing string, confirms bool, retry int) (*RabbitMQ, error) {
-	conn, err := amqp.Dial(url)
-	if err != nil {
+	r := &RabbitMQ{url: url, exchange: exchange, routing: routing, retry: retry, confirms: confirms}
+	if err := r.dial(); err != nil {
 		return nil, err
+	}
+	return r, nil
+}
+
+// NewReconnectingRabbitMQ creates a RabbitMQ sink that tolerates broker outages at startup.
+// Publish will attempt to connect/reconnect before sending.
+func NewReconnectingRabbitMQ(url, exchange, routing string, confirms bool, retry int) *RabbitMQ {
+	return &RabbitMQ{url: url, exchange: exchange, routing: routing, retry: retry, confirms: confirms}
+}
+
+// dial connects (or reconnects) to RabbitMQ: dial, open channel, declare exchange.
+func (r *RabbitMQ) dial() error {
+	conn, err := amqp.Dial(r.url)
+	if err != nil {
+		return err
 	}
 	ch, err := conn.Channel()
 	if err != nil {
 		conn.Close()
-		return nil, err
+		return err
 	}
-	if confirms {
+	if r.confirms {
 		_ = ch.Confirm(false)
 	}
-	if err := ch.ExchangeDeclare(exchange, "topic", true, false, false, false, nil); err != nil {
+	if err := ch.ExchangeDeclare(r.exchange, "topic", true, false, false, false, nil); err != nil {
 		conn.Close()
-		return nil, err
+		return err
 	}
-	return &RabbitMQ{conn: conn, ch: ch, exchange: exchange, routing: routing, retry: retry, confirms: confirms}, nil
+	r.conn = conn
+	r.ch = ch
+	return nil
 }
+
 func (r *RabbitMQ) Name() string { return "rabbitmq" }
 func (r *RabbitMQ) Publish(ctx context.Context, rec parser.PBXRecord) error {
 	b, _ := rec.JSON()
 	var err error
 	attempts := r.retry + 1
 	for i := 0; i < attempts; i++ {
+		if r.ch == nil || r.conn == nil {
+			// Connection lost — try reconnecting once
+			if dErr := r.dial(); dErr != nil {
+				err = fmt.Errorf("rabbitmq reconnect failed: %w", dErr)
+				time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
+				continue
+			}
+		}
 		err = r.ch.PublishWithContext(ctx, r.exchange, r.routing, false, false, amqp.Publishing{ContentType: "application/json", Body: b, DeliveryMode: amqp.Persistent})
 		if err == nil {
 			return nil
+		}
+		// If it's a connection-level error, mark for reconnect on next attempt
+		if isConnError(err) {
+			_ = r.Close()
+			r.ch = nil
+			r.conn = nil
 		}
 		time.Sleep(time.Duration(i+1) * 100 * time.Millisecond)
 	}
@@ -93,6 +126,17 @@ func (r *RabbitMQ) Close() error {
 		return r.conn.Close()
 	}
 	return nil
+}
+
+// isConnError returns true if err indicates a closed/broken AMQP connection.
+func isConnError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	// amqp-go Client.publish reports "channel/connection is not open"
+	// on closed connections.
+	return strings.Contains(s, "not open") || strings.Contains(s, "closed")
 }
 
 type Elasticsearch struct {

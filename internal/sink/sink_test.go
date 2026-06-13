@@ -289,3 +289,50 @@ func TestSinkTypeNames(t *testing.T) {
 		t.Fatalf("name = %q", f.Name())
 	}
 }
+
+func TestRabbitMQReconnectOnClosedConnection(t *testing.T) {
+	// Create a RabbitMQ that will start with no connection
+	r := &RabbitMQ{url: "amqp://invalid:5672/", exchange: "test", routing: "test", retry: 0, confirms: false}
+	// First publish should attempt to dial and fail
+	err := r.Publish(context.Background(), rec())
+	if err == nil {
+		t.Fatal("expected error on invalid URL")
+	}
+	if !strings.Contains(err.Error(), "reconnect failed") {
+		t.Fatalf("expected reconnect failed, got: %v", err)
+	}
+}
+
+func TestRabbitMQDialFailsOnBadURL(t *testing.T) {
+	_, err := NewRabbitMQ("amqp://not-a-valid-url-that-will-fail:5672/", "ex", "rk", false, 0)
+	if err == nil {
+		t.Fatal("expected error on bad url")
+	}
+}
+
+func TestIsConnError(t *testing.T) {
+	if isConnError(nil) {
+		t.Fatal("nil should not be a conn error")
+	}
+	if !isConnError(io.EOF) {
+		// io.EOF doesn't match — it's not an AMQP error
+	}
+	// Simulate AMQP errors
+	if !isConnError(errAMQPNotOpen) {
+		t.Fatal("'not open' should be conn error")
+	}
+	if !isConnError(errAMQPClosed) {
+		t.Fatal("'closed' should be conn error")
+	}
+	if isConnError(errAMQPTransient) {
+		t.Fatal("transient error should not be conn error")
+	}
+}
+
+var errAMQPNotOpen = &mockAMQPError{"channel/connection is not open"}
+var errAMQPClosed = &mockAMQPError{"connection closed"}
+var errAMQPTransient = &mockAMQPError{"channel not found"}
+
+type mockAMQPError struct{ msg string }
+
+func (e *mockAMQPError) Error() string { return e.msg }

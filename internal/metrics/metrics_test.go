@@ -23,9 +23,11 @@ func TestInstrumentCounters(t *testing.T) {
 	m.ParseErrors.Inc()
 	m.RabbitPublish.Inc()
 	m.ESPublish.Inc()
+	m.FailedPublish.Inc()
 
 	m.Records.Add(5)
 	m.ParseErrors.Add(2)
+	m.FailedPublish.Add(3)
 
 	handler := m.Handler()
 	req := httptest.NewRequest("GET", "/metrics", nil)
@@ -54,6 +56,9 @@ func TestInstrumentCounters(t *testing.T) {
 	}
 	if !contains(s, `pbx_es_publish_total 1`) {
 		t.Fatalf("missing es counter in:\n%s", s)
+	}
+	if !contains(s, `pbx_failed_publish_total 4`) {
+		t.Fatalf("missing failed_publish counter in:\n%s", s)
 	}
 }
 

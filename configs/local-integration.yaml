@@ -19,6 +19,10 @@ outputs:
     retry: 1
   flink:
     enabled: false
+  failed_events:
+    enabled: true
+    file: ./state/failed-events.jsonl
+    max: 10000
 metrics:
   addr: ":2112"
 web:

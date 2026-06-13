@@ -3,6 +3,7 @@ package config
 import (
 	"gopkg.in/yaml.v3"
 	"os"
+	"runtime"
 	"time"
 )
 
@@ -25,9 +26,10 @@ type CheckpointConfig struct {
 	File string `yaml:"file"`
 }
 type OutputsConfig struct {
-	RabbitMQ      RabbitMQConfig `yaml:"rabbitmq"`
-	Elasticsearch ESConfig       `yaml:"elasticsearch"`
-	Flink         FlinkConfig    `yaml:"flink"`
+	RabbitMQ      RabbitMQConfig     `yaml:"rabbitmq"`
+	Elasticsearch ESConfig           `yaml:"elasticsearch"`
+	Flink         FlinkConfig        `yaml:"flink"`
+	FailedEvents  FailedEventsConfig `yaml:"failed_events"`
 }
 type RabbitMQConfig struct {
 	Enabled    bool   `yaml:"enabled"`
@@ -49,6 +51,11 @@ type FlinkConfig struct {
 	URL     string `yaml:"url"`
 	Retry   int    `yaml:"retry"`
 }
+type FailedEventsConfig struct {
+	Enabled bool   `yaml:"enabled"`
+	File    string `yaml:"file"`
+	Max     int    `yaml:"max"`
+}
 type MetricsConfig struct {
 	Addr string `yaml:"addr"`
 }
@@ -56,8 +63,28 @@ type WebConfig struct {
 	Addr string `yaml:"addr"`
 }
 
+func defaultPaths() (logPath, ckptFile, failedFile string) {
+	if runtime.GOOS == "windows" {
+		return "C:/pbx/logs/*.log", "C:/pbx-agent/state/checkpoint.json", "C:/pbx-agent/state/failed-events.jsonl"
+	}
+	return "/var/log/pbx/*.log", "/var/lib/pbx-agent/state/checkpoint.json", "/var/lib/pbx-agent/state/failed-events.jsonl"
+}
+
 func Default() Config {
-	return Config{Agent: AgentConfig{Name: "pbx-agent"}, Input: InputConfig{Path: "C:/pbx/logs/*.log", PollInterval: 2 * time.Second}, Checkpoint: CheckpointConfig{File: "C:/pbx-agent/state/checkpoint.json"}, Outputs: OutputsConfig{RabbitMQ: RabbitMQConfig{Enabled: true, URL: "amqp://guest:guest@localhost:5672/", Exchange: "pbx.cdr", RoutingKey: "pbx.cdr", Confirm: true, Retry: 3}, Elasticsearch: ESConfig{Enabled: true, Addresses: []string{"http://localhost:9200"}, Retry: 3}, Flink: FlinkConfig{Enabled: false, URL: "http://localhost:8080/ingest/pbx", Retry: 3}}, Metrics: MetricsConfig{Addr: ":2112"}, Web: WebConfig{Addr: ":8088"}}
+	logPath, ckptFile, failedFile := defaultPaths()
+	return Config{
+		Agent:      AgentConfig{Name: "pbx-agent"},
+		Input:      InputConfig{Path: logPath, PollInterval: 2 * time.Second},
+		Checkpoint: CheckpointConfig{File: ckptFile},
+		Outputs: OutputsConfig{
+			RabbitMQ:      RabbitMQConfig{Enabled: true, URL: "amqp://guest:guest@localhost:5672/", Exchange: "pbx.cdr", RoutingKey: "pbx.cdr", Confirm: true, Retry: 3},
+			Elasticsearch: ESConfig{Enabled: true, Addresses: []string{"http://localhost:9200"}, Retry: 3},
+			Flink:         FlinkConfig{Enabled: false, URL: "http://localhost:8080/ingest/pbx", Retry: 3},
+			FailedEvents:  FailedEventsConfig{Enabled: true, File: failedFile, Max: 10000},
+		},
+		Metrics: MetricsConfig{Addr: ":2112"},
+		Web:     WebConfig{Addr: ":8088"},
+	}
 }
 func Load(path string) (Config, error) {
 	c := Default()

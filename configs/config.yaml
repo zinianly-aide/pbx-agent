@@ -21,6 +21,10 @@ outputs:
     enabled: false
     url: http://localhost:8080/ingest/pbx
     retry: 3
+  failed_events:
+    enabled: true
+    file: C:/pbx-agent/state/failed-events.jsonl
+    max: 10000
 metrics:
   addr: :2112
 web:

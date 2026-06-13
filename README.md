@@ -19,8 +19,16 @@ pbx-agent.exe stop
 pbx-agent.exe uninstall
 ```
 
+Linux systemd deployment is supported with `scripts/install-linux-systemd.sh` and defaults to `/var/log/pbx/*.log` plus `/var/lib/pbx-agent/state/`.
+
+Deployment guides:
+
+- `README-Windows.md`
+- `README-Linux.md`
+
 Metrics: `http://localhost:2112/metrics`
 Web UI: `http://localhost:8088/`
+Failed event replay: `http://localhost:8088/failed`
 
 ## Defaults
 
