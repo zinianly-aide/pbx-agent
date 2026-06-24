@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +14,17 @@ import (
 	"github.com/zinianly-aide/pbx-agent/internal/config"
 	"github.com/zinianly-aide/pbx-agent/internal/failedevents"
 	"github.com/zinianly-aide/pbx-agent/internal/parser"
+	"github.com/zinianly-aide/pbx-agent/internal/sink"
 )
+
+type appSink struct {
+	name string
+	err  error
+}
+
+func (s *appSink) Publish(context.Context, parser.PBXRecord) error { return s.err }
+func (s *appSink) Name() string                                    { return s.name }
+func (s *appSink) Close() error                                    { return nil }
 
 func TestNew(t *testing.T) {
 	cfg := config.Default()
@@ -30,6 +43,44 @@ func TestNew(t *testing.T) {
 	}
 	if a.sinks != nil {
 		t.Fatal("sinks should not be initialized yet")
+	}
+}
+
+func TestInitParserRequiresBothSettings(t *testing.T) {
+	cfg := config.Default()
+	cfg.Input.ParserFile = "parsers.conf"
+	if err := New(cfg).initParser(); err == nil {
+		t.Fatal("expected incomplete parser configuration error")
+	}
+}
+
+func TestInitParserAndHandleFluentBitRecord(t *testing.T) {
+	dir := t.TempDir()
+	parserFile := filepath.Join(dir, "parsers.conf")
+	content := `[PARSER]
+    Name pbx_cdr
+    Format regex
+    Regex ^(?<call_type>OG|IC)\*(?<seq>[^*]+)\*(?<caller>[^*]+)\*(?<caller_status>[^*]+)\*(?<callee>[^*]+)\*(?<duration>[^*]+)\*(?<start_date>[^*]+)\*(?<start_time>[^*]+)\*(?<end_date>[^*]+)\*(?<end_time>[^*]+)\*(?<account_code>[^*]*)\*(?<reserved>[^*]*)\*(?<result_code>[^*]+)$
+`
+	if err := os.WriteFile(parserFile, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Input.ParserFile = parserFile
+	cfg.Input.Parser = "pbx_cdr"
+	cfg.Outputs.RabbitMQ.Enabled = false
+	cfg.Outputs.Elasticsearch.Enabled = false
+	cfg.Outputs.Flink.Enabled = false
+	a := New(cfg)
+	if err := a.initParser(); err != nil {
+		t.Fatal(err)
+	}
+	a.initSinks()
+	if err := a.handle("test.log", 10, "OG*1*1001*OK*1002*30*2026-06-13*08:00:01*2026-06-13*08:00:31*acct**0~~~"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Logs.Items()) == 0 {
+		t.Fatal("expected parsed record to be published")
 	}
 }
 
@@ -209,6 +260,50 @@ func TestHandleMultiple(t *testing.T) {
 	if err := a.handle("test.log", 0, input); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestHandleRecordsPerSinkDeliveryOutcomes(t *testing.T) {
+	cfg := config.Default()
+	cfg.Outputs.FailedEvents.Enabled = true
+	cfg.Outputs.FailedEvents.File = filepath.Join(t.TempDir(), "failed.jsonl")
+	a := New(cfg)
+	a.sinks = sink.NewMulti(
+		&appSink{name: "elasticsearch"},
+		&appSink{name: "flink", err: errors.New("upstream unavailable")},
+	)
+	data := "OG*1*1001*OK*1002*30*2026-06-13*08:00:01*2026-06-13*08:00:31*acct**0"
+	if err := a.handle("test.log", 10, data); err != nil {
+		t.Fatal(err)
+	}
+	metricsOutput := renderMetrics(t, a)
+	for _, want := range []string{
+		`pbx_sink_publish_success_total{sink="elasticsearch"} 1`,
+		`pbx_sink_publish_failure_total{sink="flink"} 1`,
+		`pbx_es_publish_total 1`,
+		`pbx_failed_publish_total 1`,
+	} {
+		if !strings.Contains(metricsOutput, want) {
+			t.Fatalf("missing metric %q in:\n%s", want, metricsOutput)
+		}
+	}
+	n, err := a.FailedEvents.Len()
+	if err != nil || n != 1 {
+		t.Fatalf("failed events = %d, %v", n, err)
+	}
+}
+
+func renderMetrics(t *testing.T, a *App) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	a.Metrics.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	if w.Code != 200 {
+		t.Fatalf("metrics status = %d", w.Code)
+	}
+	b, err := io.ReadAll(w.Result().Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestNewWithFailedEventsEnabled(t *testing.T) {

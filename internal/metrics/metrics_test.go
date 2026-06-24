@@ -24,6 +24,9 @@ func TestInstrumentCounters(t *testing.T) {
 	m.RabbitPublish.Inc()
 	m.ESPublish.Inc()
 	m.FailedPublish.Inc()
+	m.SinkSuccess.WithLabelValues("elasticsearch").Inc()
+	m.SinkSuccess.WithLabelValues("flink").Add(2)
+	m.SinkFailures.WithLabelValues("flink").Inc()
 
 	m.Records.Add(5)
 	m.ParseErrors.Add(2)
@@ -59,6 +62,12 @@ func TestInstrumentCounters(t *testing.T) {
 	}
 	if !contains(s, `pbx_failed_publish_total 4`) {
 		t.Fatalf("missing failed_publish counter in:\n%s", s)
+	}
+	if !contains(s, `pbx_sink_publish_success_total{sink="elasticsearch"} 1`) || !contains(s, `pbx_sink_publish_success_total{sink="flink"} 2`) {
+		t.Fatalf("missing sink success counters in:\n%s", s)
+	}
+	if !contains(s, `pbx_sink_publish_failure_total{sink="flink"} 1`) {
+		t.Fatalf("missing sink failure counter in:\n%s", s)
 	}
 }
 

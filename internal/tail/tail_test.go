@@ -212,3 +212,97 @@ func TestDefaultPollInterval(t *testing.T) {
 	// pollInterval gets set inside Run, but we can test it indirectly
 	_ = tailer
 }
+
+func TestPollDefersIncompleteDelimitedRecord(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "data.log")
+	if err := os.WriteFile(path, []byte("first"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	ckpt := checkpoint.New(filepath.Join(t.TempDir(), "checkpoint.json"))
+	tailer := &Tailer{Pattern: filepath.Join(dir, "*.log"), Store: ckpt, RecordSeparator: "~~~"}
+	st := checkpoint.State{}
+	called := false
+	if err := tailer.poll(func(string, int64, string) error { called = true; return nil }, &st); err != nil {
+		t.Fatal(err)
+	}
+	if called || st.Offset != 0 {
+		t.Fatalf("incomplete record was committed: called=%v state=%+v", called, st)
+	}
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("-record~~~next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := tailer.poll(func(_ string, offset int64, data string) error {
+		got = data
+		if offset != int64(len("first-record~~~")) {
+			t.Fatalf("offset = %d", offset)
+		}
+		return nil
+	}, &st); err != nil {
+		t.Fatal(err)
+	}
+	if got != "first-record~~~" {
+		t.Fatalf("got %q", got)
+	}
+	if st.Offset != int64(len("first-record~~~")) {
+		t.Fatalf("checkpoint = %+v", st)
+	}
+}
+
+func TestCompleteRecordsWithoutSeparatorRetainsLegacyBehavior(t *testing.T) {
+	got, committed := completeRecords("partial", "")
+	if got != "partial" || committed != len("partial") {
+		t.Fatalf("got %q, %d", got, committed)
+	}
+}
+
+func TestPollDefersUnterminatedLine(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cdr.log")
+	if err := os.WriteFile(path, []byte("first\nsecond"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	ckpt := checkpoint.New(filepath.Join(t.TempDir(), "checkpoint.json"))
+	tailer := &Tailer{Pattern: filepath.Join(dir, "*.log"), Store: ckpt, RecordSeparator: "\n"}
+	st := checkpoint.State{}
+	var first string
+	if err := tailer.poll(func(_ string, offset int64, data string) error {
+		first = data
+		if offset != int64(len("first\n")) {
+			t.Fatalf("offset = %d", offset)
+		}
+		return nil
+	}, &st); err != nil {
+		t.Fatal(err)
+	}
+	if first != "first\n" || st.Offset != int64(len("first\n")) {
+		t.Fatalf("first poll data=%q state=%+v", first, st)
+	}
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var second string
+	if err := tailer.poll(func(_ string, _ int64, data string) error { second = data; return nil }, &st); err != nil {
+		t.Fatal(err)
+	}
+	if second != "second\n" {
+		t.Fatalf("second poll data=%q", second)
+	}
+}

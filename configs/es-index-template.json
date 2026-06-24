@@ -73,6 +73,9 @@
         "event_id": {
           "type": "keyword"
         },
+        "fields": {
+          "type": "flattened"
+        },
         "raw": {
           "type": "text",
           "index": false

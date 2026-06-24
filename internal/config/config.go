@@ -20,8 +20,11 @@ type AgentConfig struct {
 	Name string `yaml:"name"`
 }
 type InputConfig struct {
-	Path         string        `yaml:"path"`
-	PollInterval time.Duration `yaml:"poll_interval"`
+	Path            string        `yaml:"path"`
+	PollInterval    time.Duration `yaml:"poll_interval"`
+	ParserFile      string        `yaml:"parser_file"`
+	Parser          string        `yaml:"parser"`
+	RecordSeparator string        `yaml:"record_separator"`
 }
 type CheckpointConfig struct {
 	File string `yaml:"file"`
@@ -70,17 +73,21 @@ type WebConfig struct {
 }
 
 func defaultPaths() (logPath, ckptFile, failedFile string) {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		return "C:/pbx/logs/*.log", "C:/pbx-agent/state/checkpoint.json", "C:/pbx-agent/state/failed-events.jsonl"
+	case "darwin":
+		return "/var/log/pbx/*.log", "/usr/local/var/pbx-agent/state/checkpoint.json", "/usr/local/var/pbx-agent/state/failed-events.jsonl"
+	default:
+		return "/var/log/pbx/*.log", "/var/lib/pbx-agent/state/checkpoint.json", "/var/lib/pbx-agent/state/failed-events.jsonl"
 	}
-	return "/var/log/pbx/*.log", "/var/lib/pbx-agent/state/checkpoint.json", "/var/lib/pbx-agent/state/failed-events.jsonl"
 }
 
 func Default() Config {
 	logPath, ckptFile, failedFile := defaultPaths()
 	return Config{
 		Agent:      AgentConfig{Name: "pbx-agent"},
-		Input:      InputConfig{Path: logPath, PollInterval: 2 * time.Second},
+		Input:      InputConfig{Path: logPath, PollInterval: 2 * time.Second, RecordSeparator: "\n"},
 		Checkpoint: CheckpointConfig{File: ckptFile},
 		Outputs: OutputsConfig{
 			RabbitMQ:      RabbitMQConfig{Enabled: true, URL: "amqp://guest:guest@localhost:5672/", Exchange: "pbx.cdr", RoutingKey: "pbx.cdr", Confirm: true, Retry: 3},

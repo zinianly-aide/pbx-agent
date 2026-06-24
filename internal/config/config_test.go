@@ -16,6 +16,9 @@ func TestDefault(t *testing.T) {
 	if c.Input.PollInterval != 2*time.Second {
 		t.Fatalf("bad poll interval %v", c.Input.PollInterval)
 	}
+	if c.Input.RecordSeparator != "\n" {
+		t.Fatalf("bad record separator %q", c.Input.RecordSeparator)
+	}
 	if c.Outputs.RabbitMQ.URL != "amqp://guest:guest@localhost:5672/" {
 		t.Fatalf("bad rabbitmq url %q", c.Outputs.RabbitMQ.URL)
 	}
@@ -47,6 +50,22 @@ func TestDefaultOSPaths(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		if c.Input.Path != "C:/pbx/logs/*.log" {
 			t.Fatalf("on windows, path = %q", c.Input.Path)
+		}
+		if c.Checkpoint.File != "C:/pbx-agent/state/checkpoint.json" {
+			t.Fatalf("on windows, checkpoint = %q", c.Checkpoint.File)
+		}
+		if c.Outputs.FailedEvents.File != "C:/pbx-agent/state/failed-events.jsonl" {
+			t.Fatalf("on windows, failed_events = %q", c.Outputs.FailedEvents.File)
+		}
+	} else if runtime.GOOS == "darwin" {
+		if c.Input.Path != "/var/log/pbx/*.log" {
+			t.Fatalf("on darwin, path = %q", c.Input.Path)
+		}
+		if c.Checkpoint.File != "/usr/local/var/pbx-agent/state/checkpoint.json" {
+			t.Fatalf("on darwin, checkpoint = %q", c.Checkpoint.File)
+		}
+		if c.Outputs.FailedEvents.File != "/usr/local/var/pbx-agent/state/failed-events.jsonl" {
+			t.Fatalf("on darwin, failed_events = %q", c.Outputs.FailedEvents.File)
 		}
 	} else {
 		if c.Input.Path != "/var/log/pbx/*.log" {
@@ -90,6 +109,9 @@ agent:
 input:
   path: /var/log/*.log
   poll_interval: 5s
+  parser_file: /etc/pbx-agent/parsers.conf
+  parser: pbx_cdr
+  record_separator: "\n"
 checkpoint:
   file: /tmp/ckpt.json
 outputs:
@@ -135,6 +157,12 @@ web:
 	}
 	if c.Input.PollInterval != 5*time.Second {
 		t.Fatalf("poll interval: got %v", c.Input.PollInterval)
+	}
+	if c.Input.ParserFile != "/etc/pbx-agent/parsers.conf" || c.Input.Parser != "pbx_cdr" {
+		t.Fatalf("fluent bit parser config: %+v", c.Input)
+	}
+	if c.Input.RecordSeparator != "\n" {
+		t.Fatalf("record separator: got %q", c.Input.RecordSeparator)
 	}
 	if c.Checkpoint.File != "/tmp/ckpt.json" {
 		t.Fatalf("checkpoint file: got %q", c.Checkpoint.File)

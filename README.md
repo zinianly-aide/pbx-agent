@@ -21,10 +21,13 @@ pbx-agent.exe uninstall
 
 Linux systemd deployment is supported with `scripts/install-linux-systemd.sh` and defaults to `/var/log/pbx/*.log` plus `/var/lib/pbx-agent/state/`.
 
+macOS launchd deployment is supported with `scripts/install-macos-launchd.sh` and defaults to `/var/log/pbx/*.log` plus `/usr/local/var/pbx-agent/state/`.
+
 Deployment guides:
 
 - `README-Windows.md`
 - `README-Linux.md`
+- `README-macOS.md`
 
 Metrics: `http://localhost:2112/metrics`
 Web UI: `http://localhost:8088/`
@@ -40,13 +43,17 @@ Flink-style realtime analytics API (when `flinksrv.enabled=true`): `http://local
 - outputs.elasticsearch.enabled: `true`
 - outputs.flink.enabled: `false`
 
+## Fluent Bit-compatible parser
+
+To parse a PBX format through a named Fluent Bit classic `parsers.conf` regex parser, configure `input.parser_file` and `input.parser`. The tailer keeps incomplete data after the configured `input.record_separator` uncheckpointed, so records split across writes are retried intact. A working example and supported directive list are in [docs/fluentbit-compatibility.md](docs/fluentbit-compatibility.md).
+
 ## Build artifacts
 
 ```bash
 make cross
 ```
 
-Creates Windows and Linux amd64 binaries in `dist/`.
+Creates Windows, Linux, and macOS (amd64 + arm64) binaries in `dist/`.
 
 ## Docker lab
 

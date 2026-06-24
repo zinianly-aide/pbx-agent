@@ -14,9 +14,10 @@ import (
 type Handler func(filename string, offset int64, data string) error
 
 type Tailer struct {
-	Pattern      string
-	Store        *checkpoint.Store
-	PollInterval time.Duration
+	Pattern         string
+	Store           *checkpoint.Store
+	PollInterval    time.Duration
+	RecordSeparator string
 }
 
 func (t *Tailer) Run(ctx context.Context, h Handler) error {
@@ -70,12 +71,31 @@ func (t *Tailer) poll(h Handler, st *checkpoint.State) error {
 	if len(b) == 0 {
 		return nil
 	}
-	newOff := off + int64(len(b))
-	if err := h(file, newOff, string(b)); err != nil {
+	data, committed := completeRecords(string(b), t.RecordSeparator)
+	if committed == 0 {
+		return nil
+	}
+	newOff := off + int64(committed)
+	if err := h(file, newOff, data); err != nil {
 		return err
 	}
 	*st = checkpoint.State{Filename: file, Offset: newOff}
 	return t.Store.Save(*st)
+}
+
+// completeRecords returns only complete delimited records. The uncommitted
+// suffix is deliberately reread on the next poll so it also survives restart.
+// An empty separator retains the legacy behavior of publishing each read.
+func completeRecords(data, separator string) (string, int) {
+	if separator == "" {
+		return data, len(data)
+	}
+	idx := strings.LastIndex(data, separator)
+	if idx < 0 {
+		return "", 0
+	}
+	end := idx + len(separator)
+	return data[:end], end
 }
 func SplitRecords(buf string) []string {
 	parts := strings.Split(buf, "~~~")

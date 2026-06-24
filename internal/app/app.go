@@ -23,6 +23,7 @@ type App struct {
 	Checkpoint   *checkpoint.Store
 	FailedEvents *failedevents.Queue
 	sinks        *sink.Multi
+	fluentParser *parser.FluentBitParser
 }
 
 func New(c config.Config) *App {
@@ -47,6 +48,9 @@ func (a *App) initSinks() {
 	a.sinks = sink.NewMulti(ss...)
 }
 func (a *App) Run(ctx context.Context) error {
+	if err := a.initParser(); err != nil {
+		return err
+	}
 	a.initSinks()
 	defer a.sinks.Close()
 	go func() { _ = a.Metrics.Serve(a.Config.Metrics.Addr) }()
@@ -64,11 +68,32 @@ func (a *App) Run(ctx context.Context) error {
 		a.log("flinksrv started on " + a.Config.FlinkSrv.Addr)
 	}
 
-	t := &tail.Tailer{Pattern: a.Config.Input.Path, Store: a.Checkpoint, PollInterval: a.Config.Input.PollInterval}
+	t := &tail.Tailer{Pattern: a.Config.Input.Path, Store: a.Checkpoint, PollInterval: a.Config.Input.PollInterval, RecordSeparator: a.Config.Input.RecordSeparator}
 	return t.Run(ctx, a.handle)
 }
+
+func (a *App) initParser() error {
+	if a.Config.Input.ParserFile == "" && a.Config.Input.Parser == "" {
+		return nil
+	}
+	if a.Config.Input.ParserFile == "" || a.Config.Input.Parser == "" {
+		return fmt.Errorf("input.parser_file and input.parser must be configured together")
+	}
+	p, err := parser.LoadFluentBitParser(a.Config.Input.ParserFile, a.Config.Input.Parser)
+	if err != nil {
+		return err
+	}
+	a.fluentParser = p
+	return nil
+}
 func (a *App) handle(filename string, offset int64, data string) error {
-	recs, errs := parser.ParseStream(data, time.Local)
+	var recs []parser.PBXRecord
+	var errs []error
+	if a.fluentParser != nil {
+		recs, errs = a.fluentParser.ParseDelimitedStream(data, a.Config.Input.RecordSeparator, time.Local)
+	} else {
+		recs, errs = parser.ParseDelimitedStream(data, a.Config.Input.RecordSeparator, time.Local)
+	}
 	for range errs {
 		a.Metrics.ParseErrors.Inc()
 	}
@@ -77,7 +102,21 @@ func (a *App) handle(filename string, offset int64, data string) error {
 	}
 	for _, r := range recs {
 		a.Metrics.Records.Inc()
-		if err := a.sinks.Publish(context.Background(), r); err != nil {
+		results := a.sinks.PublishResults(context.Background(), r)
+		for _, result := range results {
+			if result.Err != nil {
+				a.Metrics.SinkFailures.WithLabelValues(result.Name).Inc()
+				continue
+			}
+			a.Metrics.SinkSuccess.WithLabelValues(result.Name).Inc()
+			switch result.Name {
+			case "rabbitmq":
+				a.Metrics.RabbitPublish.Inc()
+			case "elasticsearch":
+				a.Metrics.ESPublish.Inc()
+			}
+		}
+		if err := sink.ResultsError(results); err != nil {
 			a.Metrics.FailedPublish.Inc()
 			if a.FailedEvents != nil {
 				if qErr := a.FailedEvents.Enqueue(r, err.Error()); qErr != nil {
@@ -86,8 +125,6 @@ func (a *App) handle(filename string, offset int64, data string) error {
 			}
 			a.log(fmt.Sprintf("publish error %s: %v", r.EventID, err))
 		} else {
-			a.Metrics.RabbitPublish.Inc()
-			a.Metrics.ESPublish.Inc()
 			a.log(fmt.Sprintf("published %s %s:%d", r.EventID, filename, offset))
 		}
 	}

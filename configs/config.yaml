@@ -3,6 +3,11 @@ agent:
 input:
   path: C:/pbx/logs/*.log
   poll_interval: 2s
+  # Optional Fluent Bit classic parsers.conf and the Name of its [PARSER] block.
+  parser_file: ""
+  parser: ""
+  # CDR is line-oriented. Checkpoints advance only after a complete newline.
+  record_separator: "\n"
 checkpoint:
   file: C:/pbx-agent/state/checkpoint.json
 outputs:

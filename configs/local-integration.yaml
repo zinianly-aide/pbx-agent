@@ -3,6 +3,9 @@ agent:
 input:
   path: ./sample-logs/*.log
   poll_interval: 1s
+  parser_file: ./configs/parsers.conf
+  parser: pbx_cdr_parser
+  record_separator: "\n"
 checkpoint:
   file: ./state/checkpoint.json
 outputs:

@@ -76,6 +76,23 @@ func TestMultiPartialError(t *testing.T) {
 	}
 }
 
+func TestMultiPublishResults(t *testing.T) {
+	m := NewMulti(&fakeSink{}, &errSink{name: "flink"})
+	results := m.PublishResults(context.Background(), rec())
+	if len(results) != 2 {
+		t.Fatalf("results = %#v", results)
+	}
+	if results[0].Name != "fake" || results[0].Err != nil {
+		t.Fatalf("first result = %#v", results[0])
+	}
+	if results[1].Name != "flink" || results[1].Err == nil {
+		t.Fatalf("second result = %#v", results[1])
+	}
+	if err := ResultsError(results); err == nil || !strings.Contains(err.Error(), "flink") {
+		t.Fatalf("aggregate error = %v", err)
+	}
+}
+
 func TestMultiClose(t *testing.T) {
 	m := NewMulti(&fakeSink{})
 	if err := m.Close(); err != nil {
@@ -92,7 +109,7 @@ func TestElasticsearchBulk(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		body = string(b)
 		w.WriteHeader(200)
-		_, _ = w.Write([]byte(`{"errors":false}`))
+		_, _ = w.Write([]byte(`{"errors":false,"items":[{"index":{"status":201}}]}`))
 	}))
 	defer srv.Close()
 	es := NewElasticsearch([]string{srv.URL}, 0)
@@ -101,6 +118,43 @@ func TestElasticsearchBulk(t *testing.T) {
 	}
 	if !strings.Contains(body, "pbx-cdr-2026.06.13") || !strings.Contains(body, "_id") {
 		t.Fatalf("bad bulk %s", body)
+	}
+}
+
+func TestElasticsearchBulkItemError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"errors":true,"items":[{"index":{"status":400,"error":{"type":"strict_dynamic_mapping_exception","reason":"mapping set to strict"}}}]}`))
+	}))
+	defer srv.Close()
+	es := NewElasticsearch([]string{srv.URL}, 0)
+	err := es.Publish(context.Background(), rec())
+	if err == nil || !strings.Contains(err.Error(), "strict_dynamic_mapping_exception") {
+		t.Fatalf("expected item error, got %v", err)
+	}
+}
+
+func TestElasticsearchBulkMalformedSuccessResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`not-json`))
+	}))
+	defer srv.Close()
+	es := NewElasticsearch([]string{srv.URL}, 0)
+	if err := es.Publish(context.Background(), rec()); err == nil || !strings.Contains(err.Error(), "invalid Elasticsearch Bulk response") {
+		t.Fatalf("expected invalid response error, got %v", err)
+	}
+}
+
+func TestElasticsearchBulkMissingErrorsField(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"items":[{"index":{"status":201}}]}`))
+	}))
+	defer srv.Close()
+	es := NewElasticsearch([]string{srv.URL}, 0)
+	if err := es.Publish(context.Background(), rec()); err == nil || !strings.Contains(err.Error(), "missing errors field") {
+		t.Fatalf("expected missing errors field error, got %v", err)
 	}
 }
 
